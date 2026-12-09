@@ -12,12 +12,12 @@ API REST de gerenciamento de tarefas em **Python/Flask + PostgreSQL**, entregue 
 
 ## 1. Equipe e papéis
 
-| Integrante | Papel | Responsabilidades |
-|------------|-------|-------------------|
-| Gabriela Costa Dias | Desenvolvimento + Qualidade | Código da API, instrumentação (métricas e logs), testes automatizados, SAST |
-| Maria Luiza Neiva | Operações / Infraestrutura | Pipelines de CI/CD, Docker/Compose, GHCR, segredos, runner, stack de observabilidade |
+| Integrante | Papel | Contribuições |
+|------------|-------|---------------|
+| Maria Luiza Neiva | Operações / Infraestrutura | Estrutura do repositório e primeira versão do README; pipeline de CI e proteção da `main` (A1); Dockerfile, Docker Compose, CD com publicação no GHCR, gestão de segredos e rollback (A2); revisão e aprovação dos PRs |
+| Gabriela Costa Dias | Desenvolvimento + Qualidade | Instrumentação da API (métricas e logs) e testes; pipeline DevSecOps com Bandit e Trivy; stack de observabilidade e dashboard no Grafana; deploy monitorado (A3) |
 
-Todo código entra na `main` por Pull Request revisado pela outra integrante.
+A documentação foi construída pelas duas: o README nasceu na Fase 1 e foi ampliado a cada entrega. Todo código entra na `main` por Pull Request revisado pela outra integrante.
 
 ---
 
