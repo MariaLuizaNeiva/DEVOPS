@@ -14,8 +14,8 @@ API REST de gerenciamento de tarefas em **Python/Flask + PostgreSQL**, entregue 
 
 | Integrante | Papel | Responsabilidades |
 |------------|-------|-------------------|
-| _(nome)_ | Desenvolvimento + Qualidade | Código da API, instrumentação (métricas e logs), testes automatizados, SAST |
-| _(nome)_ | Operações / Infraestrutura | Pipelines de CI/CD, Docker/Compose, GHCR, segredos, runner, stack de observabilidade |
+| Gabriela Costa Dias | Desenvolvimento + Qualidade | Código da API, instrumentação (métricas e logs), testes automatizados, SAST |
+| Maria Luiza Neiva | Operações / Infraestrutura | Pipelines de CI/CD, Docker/Compose, GHCR, segredos, runner, stack de observabilidade |
 
 Todo código entra na `main` por Pull Request revisado pela outra integrante.
 
