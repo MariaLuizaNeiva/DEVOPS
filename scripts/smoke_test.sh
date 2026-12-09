@@ -6,7 +6,7 @@ set -euo pipefail
 
 EXPECTED="${1:?Uso: smoke_test.sh <versão esperada>}"
 EXPECTED="${EXPECTED#v}"
-BASE_URL="${BASE_URL:-http://localhost:5000}"
+BASE_URL="${BASE_URL:-http://localhost:${APP_PORT:-5000}}"
 HEALTH_PATH="${HEALTH_PATH:-/health}"
 
 echo ">> Smoke test: GET ${BASE_URL}${HEALTH_PATH}"

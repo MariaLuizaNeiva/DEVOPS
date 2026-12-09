@@ -1,4 +1,4 @@
-name: CI - Build e Testes
+name: CI - Build, Testes e Segurança
 
 on:
   push:
@@ -7,7 +7,17 @@ on:
     branches: [main]
   workflow_call:   # permite que o pipeline de CD reutilize o CI antes de publicar
 
+permissions:
+  contents: read
+
+env:
+  # Versão do Trivy fixada (nunca "latest"): ver análise de riscos no README
+  TRIVY_VERSION: v0.77.0
+
 jobs:
+  # ---------------------------------------------------------------------------
+  # 1) Build e testes automatizados (+ validação da conteinerização)
+  # ---------------------------------------------------------------------------
   build-and-test:
     name: Build & Test
     runs-on: ubuntu-latest
@@ -35,17 +45,116 @@ jobs:
         run: |
           python -m pytest --cov=app --cov-report=term-missing tests/
 
-      - name: Validar docker-compose.yml
-        run: docker compose config --quiet
+      - name: Validar docker-compose (app + observabilidade)
+        run: |
+          docker compose config --quiet
+          docker compose -f docker-compose.yml -f docker-compose.observability.yml config --quiet
         env:
           POSTGRES_PASSWORD: senha-apenas-para-validacao-no-ci
+          GRAFANA_ADMIN_PASSWORD: senha-apenas-para-validacao-no-ci
 
       - name: Build da imagem Docker
         run: docker build --build-arg APP_VERSION=ci -t todo-api:ci .
 
-      - name: Subir o container e validar /health (smoke test da imagem)
+      - name: Subir o container e validar /health e /metrics (smoke test da imagem)
         run: |
           docker run -d --name todo-api-ci -p 5000:5000 todo-api:ci
           trap 'docker logs todo-api-ci; docker rm -f todo-api-ci' EXIT
           curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-connrefused --retry-all-errors \
                http://localhost:5000/health
+          curl --fail --silent --show-error http://localhost:5000/metrics | grep -q '^app_info'
+
+  # ---------------------------------------------------------------------------
+  # 2) SAST: análise estática do código-fonte Python (Bandit)
+  # ---------------------------------------------------------------------------
+  sast:
+    name: SAST (Bandit)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write   # publicar o relatório na aba Security
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar Bandit
+        run: pip install "bandit[sarif]==1.9.4"
+
+      - name: Gerar relatório SARIF (todos os achados)
+        run: bandit -r . -x ./tests,./venv,./.venv -f sarif -o bandit.sarif --exit-zero
+
+      - name: Publicar relatório na aba Security do GitHub
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: bandit.sarif
+          category: bandit
+
+      - name: Quality gate - falha com achado de severidade média ou alta
+        run: bandit -r . -x ./tests,./venv,./.venv --severity-level medium --confidence-level medium
+
+  # ---------------------------------------------------------------------------
+  # 3) SCA + IaC + segredos + contêiner (Trivy)
+  # ---------------------------------------------------------------------------
+  trivy:
+    name: Vulnerabilidades - dependências e contêiner (Trivy)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      # Fixado pelo hash do commit (v0.3.1), não pela tag: em 19/03/2026 as tags
+      # desta action foram trocadas por código malicioso (GHSA-69fq-xp46-6x23).
+      - name: Instalar Trivy
+        uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+
+      # --- Repositório: dependências (requirements*.txt), Dockerfile e segredos vazados ---
+      - name: Scan do repositório - relatório SARIF
+        run: trivy fs --scanners vuln,misconfig,secret --format sarif --output trivy-fs.sarif .
+
+      - name: Publicar relatório do repositório na aba Security
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-repositorio
+
+      - name: Quality gate do repositório (HIGH/CRITICAL com correção disponível)
+        run: |
+          trivy fs --scanners vuln,misconfig,secret \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 .
+
+      # --- Imagem Docker: pacotes do sistema operacional e bibliotecas Python ---
+      - name: Build da imagem para análise
+        run: docker build --build-arg APP_VERSION=scan -t todo-api:scan .
+
+      - name: Scan da imagem - relatório SARIF
+        run: trivy image --format sarif --output trivy-image.sarif todo-api:scan
+
+      - name: Publicar relatório da imagem na aba Security
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-imagem
+
+      - name: Quality gate da imagem (HIGH/CRITICAL com correção disponível)
+        run: |
+          trivy image --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 todo-api:scan
+
+      - name: Resumo legível no log (todas as severidades)
+        if: always()
+        run: trivy image --format table --ignore-unfixed todo-api:scan || true

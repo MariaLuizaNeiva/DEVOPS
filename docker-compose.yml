@@ -1,10 +1,17 @@
-# Orquestração local / ambiente de homologação: API + PostgreSQL
+# Orquestração local / ambientes de homologação e produção: API + PostgreSQL
 #
 # Uso local:
-#   cp .env.example .env     (e edite a senha)
+#   cp .env.example .env     (e edite as senhas)
 #   docker compose up --build
 #
+# Com a stack de observabilidade (Prometheus, Loki, Alloy e Grafana):
+#   docker compose -f docker-compose.yml -f docker-compose.observability.yml up -d --build
+#
 # Em deploy, APP_IMAGE e APP_VERSION apontam para a imagem publicada no GHCR.
+
+# Nome fixo do projeto: o deploy feito pelo pipeline (runner self-hosted) e a stack de
+# observabilidade iniciada à mão compartilham os mesmos contêineres e a mesma rede.
+name: todo-api
 
 services:
   db:
@@ -32,9 +39,11 @@ services:
     restart: unless-stopped
     environment:
       APP_VERSION: ${APP_VERSION:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql://${POSTGRES_USER:-todo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-tasks}
     ports:
-      - "5000:5000"
+      # No macOS a porta 5000 é usada pelo AirPlay: defina APP_PORT=8000 no .env
+      - "${APP_PORT:-5000}:5000"
     depends_on:
       db:
         condition: service_healthy

@@ -1,0 +1,41 @@
+// Grafana Alloy: lê os logs (stdout) dos contêineres do projeto "todo-api"
+// e envia para o Loki, com os rótulos "container" e "service".
+
+discovery.docker "todo_api" {
+  host = "unix:///var/run/docker.sock"
+
+  // Só os contêineres deste projeto do docker compose
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=todo-api"]
+  }
+}
+
+discovery.relabel "todo_api" {
+  targets = discovery.docker.todo_api.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "todo_api" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.todo_api.targets
+  labels        = {"project" = "todo-api"}
+  relabel_rules = discovery.relabel.todo_api.rules
+  forward_to    = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
