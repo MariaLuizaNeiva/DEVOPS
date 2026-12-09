@@ -10,3 +10,6 @@ venv/
 
 # Segredos e configurações locais
 .env
+
+# Relatórios dos scanners de segurança
+*.sarif

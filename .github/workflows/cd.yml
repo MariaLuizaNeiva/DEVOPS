@@ -10,10 +10,13 @@ permissions:
   contents: read
 
 jobs:
-  # 1) Reaproveita o CI: só publica se build e testes passarem
+  # 1) Reaproveita o CI: só publica se build, testes, SAST e scans de vulnerabilidade passarem
   ci:
     name: CI
     uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      security-events: write   # o CI publica os relatórios de segurança (SARIF)
 
   # 2) Publica a imagem no GitHub Container Registry (GHCR) e cria a Release
   publish:
@@ -163,3 +166,72 @@ jobs:
       - name: Limpar ambiente
         if: always()
         run: docker compose down -v || true
+
+  # 4) Deploy em "produção" (simulada) na máquina da apresentação, via runner self-hosted.
+  #    Só roda se a homologação passou. O ambiente continua no ar depois do pipeline,
+  #    monitorado pelo Prometheus/Grafana (docker-compose.observability.yml).
+  #    Ativado pela variável de repositório DEPLOY_LOCAL=true (sem ela o job é pulado).
+  deploy-production:
+    name: Deploy em produção (self-hosted, monitorado)
+    needs: [publish, deploy-staging]
+    if: vars.DEPLOY_LOCAL == 'true'
+    runs-on: self-hosted
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      VERSION: ${{ needs.publish.outputs.version }}
+      POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+      APP_PORT: ${{ vars.APP_PORT || '5000' }}
+    steps:
+      - name: Checkout do código (com tags)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validar secrets e definir imagem
+        run: |
+          if [ -z "$POSTGRES_PASSWORD" ]; then
+            echo "::error::Secret POSTGRES_PASSWORD não configurado no environment production"
+            exit 1
+          fi
+          # tr em vez de ${VAR,,}: o bash do macOS (3.2) não tem essa sintaxe
+          echo "APP_IMAGE=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+          PREV="$(git tag --list 'v*.*.*' --sort=-v:refname | awk -v cur="v${VERSION}" 'f{print; exit} $0==cur{f=1}')"
+          echo "PREV=${PREV}" >> "$GITHUB_ENV"
+
+      - name: Login no GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Deploy da nova versão e smoke test
+        id: release
+        continue-on-error: true
+        run: |
+          bash scripts/deploy.sh "$VERSION"
+          bash scripts/smoke_test.sh "$VERSION"
+
+      - name: Rollback automático para a versão anterior
+        if: steps.release.outcome == 'failure'
+        run: |
+          if [ -z "$PREV" ]; then
+            echo "::error::Falha no deploy e não existe versão anterior para rollback"
+            exit 1
+          fi
+          echo "::warning::Deploy de v${VERSION} falhou em produção. Voltando para ${PREV}"
+          bash scripts/deploy.sh "$PREV"
+          bash scripts/smoke_test.sh "$PREV"
+          exit 1
+
+      - name: Resumo do deploy
+        run: |
+          {
+            echo "### 🚀 Produção atualizada"
+            echo "- Versão: \`v${VERSION}\`"
+            echo "- API: http://localhost:${APP_PORT}"
+            echo "- Dashboard: http://localhost:3000"
+          } >> "$GITHUB_STEP_SUMMARY"

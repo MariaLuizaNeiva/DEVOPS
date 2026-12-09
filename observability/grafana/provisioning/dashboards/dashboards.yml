@@ -1,0 +1,12 @@
+# Carrega automaticamente os dashboards versionados em observability/grafana/dashboards.
+apiVersion: 1
+
+providers:
+  - name: todo-api
+    folder: DevOps
+    type: file
+    disableDeletion: true
+    allowUiUpdates: true
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards

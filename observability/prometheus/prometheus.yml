@@ -1,0 +1,14 @@
+# Prometheus: coleta as métricas da API a cada 5 segundos.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: todo-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["app:5000"]   # nome do serviço no docker compose (porta interna)
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

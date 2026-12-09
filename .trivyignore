@@ -1,0 +1,5 @@
+# Riscos aceitos (lidos automaticamente pelo Trivy).
+# Só adicione uma CVE aqui se ela não puder ser corrigida agora, sempre com justificativa,
+# responsável e data de revisão. Exemplo:
+#
+# CVE-0000-00000  # pacote X do Debian sem correção no Python 3.11; não exposto pela API. Resp.: Ops. Revisar em 01/2027
